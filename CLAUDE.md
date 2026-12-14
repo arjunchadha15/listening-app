@@ -6,7 +6,8 @@ Instructions for Claude Code working in this repo. Read this file, then `docs/AR
 
 An iPhone app for a small friend group (10 to 15 people at first) to see each other's weekly and monthly listening across Spotify and Apple Music. V1 shows minutes, top 5 songs, artists and albums, and every song with its play count, per week and per month.
 
-- Spotify data comes through **Last.fm** (Spotify scrobbles to Last.fm; we read Last.fm). We do not use the Spotify Web API.
+- Spotify data comes through **ListenBrainz** (ListenBrainz imports the user's Spotify plays; we read the ListenBrainz API). We do not use the Spotify Web API.
+- **Everyone signs in with Apple.** Spotify users then connect a ListenBrainz username; Apple Music users grant MusicKit access.
 - Apple Music data comes from the **Apple Music API** (recently played, polled by the server) plus **play counts read on the iPhone** (MediaPlayer framework).
 - Backend is **Supabase only**: Postgres, Auth, Edge Functions (TypeScript/Deno), pg_cron. No separate server.
 - iOS app is **SwiftUI**, project generated with **XcodeGen** from `ios/project.yml`. Never hand-edit `.xcodeproj` files; edit `project.yml` and regenerate.
@@ -22,13 +23,13 @@ Arjun is the founder. He's strong in SQL and data analysis and has shipped a Swi
 
 ## Hard rules
 
-1. **No secrets in git.** API keys, the Last.fm shared secret, the Apple `.p8` key, Supabase service-role key and user tokens live in `.env` (local), Supabase secrets (Edge Functions) or the Xcode build config excluded from git. If you need a new secret, add a placeholder to `.env.example`.
+1. **No secrets in git.** API keys, the Apple `.p8` key, the Supabase service-role key and user tokens live in `.env` (local), Supabase secrets (Edge Functions) or the Xcode build config excluded from git. If you need a new secret, add a placeholder to `.env.example`.
 2. **Exact play times never reach other users.** Friends only read weekly/monthly aggregates through the RPC functions in the stats layer. The `plays` table is readable only by its owner. Never add an endpoint, view or policy that exposes another user's `played_at`.
-3. **Do not call the Spotify Web API or use Spotify login cookies.** Spotify data comes only from Last.fm.
-4. **Do not create Last.fm accounts for users or automate Last.fm's signup.** Users sign up on Last.fm's own page.
+3. **Do not call the Spotify Web API or use Spotify login cookies.** Spotify data comes only from ListenBrainz.
+4. **Do not create ListenBrainz or MusicBrainz accounts for users or automate their signup.** Users sign up on ListenBrainz's own pages.
 5. **Database changes go through migrations** in `supabase/migrations/`. Never change the schema only in the dashboard.
 6. **Stay inside the current phase.** Check `docs/DEVELOPMENT_PLAN.md`; if a task needs something from a later phase, say so instead of building it.
-7. Respect Last.fm rate limits: no more than ~4 requests per second overall; back off on error 29.
+7. Respect ListenBrainz rate limits: read the `X-RateLimit-Remaining` / `X-RateLimit-Reset-In` headers and wait when remaining hits 0; back off on HTTP 429.
 
 ## Conventions
 

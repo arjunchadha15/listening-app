@@ -11,14 +11,13 @@ Prompts for each task are in [`docs/prompts/`](prompts/). Tick boxes here as tas
 Mostly manual. Steps are in [SETUP_ACCOUNTS.md](SETUP_ACCOUNTS.md); the prompt file is [prompts/phase-0.md](prompts/phase-0.md).
 
 - [ ] Install tools: Xcode, VS Code + Claude Code extension, Homebrew, Supabase CLI, XcodeGen, Deno
-- [ ] Apple Developer: app ID with Sign in with Apple and MusicKit enabled
-- [ ] Apple Developer: MusicKit private key (`.p8`), Team ID and Key ID saved in your password manager
-- [ ] Last.fm: API account created; API key, shared secret saved
-- [ ] Last.fm: your own account with Spotify linked; a few test plays show up on your profile
+- [x] Apple Developer: app ID `com.arjunchadha.listeningapp` with Sign in with Apple and MusicKit enabled
+- [x] Apple Developer: Media ID and MusicKit key (Key ID `KKK2LLP38M`, Team ID `3DZUV94U4D`); `.p8` stored in `~/keys/`
+- [ ] ListenBrainz: your account created and Spotify connected; a few test plays show up on your profile
 - [ ] Supabase: dev project created; URL, anon key, service-role key saved
 - [ ] Repo cloned locally, `.env` filled in from `.env.example`, `supabase link` done
 
-**Done when:** `supabase projects list` shows the dev project, and your Last.fm profile shows songs you just played on Spotify.
+**Done when:** `supabase projects list` shows the dev project, and your ListenBrainz profile shows songs you played on Spotify.
 
 ---
 
@@ -27,7 +26,7 @@ Mostly manual. Steps are in [SETUP_ACCOUNTS.md](SETUP_ACCOUNTS.md); the prompt f
 Prompts: [prompts/phase-1.md](prompts/phase-1.md)
 
 - [ ] 1.1 Initial migration: schema from ARCHITECTURE section 4, pushed to the dev project
-- [ ] 1.2 `scripts/lastfm-pull`: pulls your Last.fm plays into `plays` (exact times)
+- [ ] 1.2 `scripts/listenbrainz-pull`: pulls your ListenBrainz plays into `plays` (exact times)
 - [ ] 1.3 `scripts/apple-token`: generates the Apple developer token from the `.p8`
 - [ ] 1.4 Minimal iOS "probe" app: MusicKit permission, gets your music user token, reads library play counts, uploads both
 - [ ] 1.5 `scripts/apple-poll`: snapshot diff every 10 minutes, run on your Mac for the test week
@@ -38,7 +37,8 @@ Prompts: [prompts/phase-1.md](prompts/phase-1.md)
 **Done when (the gate):**
 
 - Songs you remember playing on both services are present for the week.
-- Spotify minutes from Last.fm are within about 15% of Spotify's own weekly number.
+- Spotify minutes from ListenBrainz are within about 15% of Spotify's own weekly number.
+- ListenBrainz's Spotify import never fell more than a few hours behind. If it stalls often, switch the Spotify source to Last.fm Pro (about $5/month, only you pay; see DECISIONS.md).
 - Apple Music plays from both sources together look complete for a week of normal listening.
 
 If Apple misses too much, stop and rethink the Apple path before Phase 2.
@@ -49,13 +49,13 @@ If Apple misses too much, stop and rethink the Apple path before Phase 2.
 
 Prompts: [prompts/phase-2.md](prompts/phase-2.md)
 
-- [ ] 2.1 Shared code: Last.fm client, Apple token + client, track enrichment (`supabase/functions/_shared/`)
-- [ ] 2.2 `sync-lastfm` and `sync-apple` Edge Functions, scheduled every 10 minutes with pg_cron
+- [ ] 2.1 Shared code: ListenBrainz client, Apple token + client, track enrichment (`supabase/functions/_shared/`)
+- [ ] 2.2 `sync-listenbrainz` and `sync-apple` Edge Functions, scheduled every 10 minutes with pg_cron
 - [ ] 2.3 `library-upload` Edge Function with the A+B dedup rule
 - [ ] 2.4 Stats views and RPC functions (ARCHITECTURE section 5)
 - [ ] 2.5 Row-level security policies and a test that a friend can't read `played_at`
-- [ ] 2.6 Auth functions: `lastfm-start`, `lastfm-callback`, `lastfm-check`, `apple-connect`
-- [ ] 2.7 Tokens stored in Supabase Vault; `needs_reauth` handling
+- [ ] 2.6 Connection functions: `listenbrainz-connect`, `listenbrainz-check`, `apple-dev-token`, `apple-connect`
+- [ ] 2.7 Apple tokens stored in Supabase Vault; `needs_reauth` and "no listens in 48 hours" handling
 
 **Done when:** your plays keep arriving for 48 hours with no scripts running on your Mac, and `get_period_top` returns your top 5 for this week.
 
@@ -66,8 +66,8 @@ Prompts: [prompts/phase-2.md](prompts/phase-2.md)
 Prompts: [prompts/phase-3.md](prompts/phase-3.md)
 
 - [ ] 3.1 App shell: XcodeGen project, Supabase client, config, navigation
-- [ ] 3.2 Onboarding, Apple Music path: Sign in with Apple, MusicKit, media library, first upload
-- [ ] 3.3 Onboarding, Spotify path: Last.fm login sheet, Connect Spotify, "play a song" check
+- [ ] 3.2 Onboarding: Sign in with Apple, profile, source picker, Apple Music path (MusicKit, media library, first upload)
+- [ ] 3.3 Onboarding, Spotify path: guided ListenBrainz sheet, username connect, "play a song" check
 - [ ] 3.4 Library sync service: diff + upload on open and in background refresh
 - [ ] 3.5 Person's week screen: summary, top 5 tabs (songs, artists, albums), all songs
 - [ ] 3.6 Week/month toggle and swiping back through past periods
@@ -97,8 +97,8 @@ Prompts: [prompts/phase-4.md](prompts/phase-4.md)
 
 ## After the friends test (not scheduled)
 
-- Email partners@last.fm before any public launch or revenue
-- Add "Continue with Apple" to the Spotify path (App Store rule 4.8)
+- Check MetaBrainz's commercial-use terms before any public launch or revenue
+- Verify ListenBrainz username ownership with MusicBrainz OAuth
 - Separate production Supabase project
 - Apply for official Spotify Web API access once there's traction
 - Import full listening history files from Spotify and Apple

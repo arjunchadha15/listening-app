@@ -16,22 +16,28 @@ Explain what a migration is in two sentences, show me the SQL, then run `supabas
 Tick 1.1 in the plan and commit.
 ```
 
-## 1.2 Last.fm pull
+## 1.2 ListenBrainz pull
 
 ```
-Phase 1, task 1.2. Write scripts/lastfm-pull.ts (Deno) that implements the sync algorithm in
+Phase 1, task 1.2. Write scripts/listenbrainz-pull.ts (Deno) that implements the sync algorithm in
 docs/ARCHITECTURE.md section 2.1 for my user only:
-- reads LASTFM_API_KEY and ME_LASTFM_USERNAME from .env
-- creates my 'lastfm' row in connections if missing, uses its sync_cursor
-- on first run pulls the last 7 days; afterwards only newer plays
-- writes plays with source 'lastfm', precision 'exact', raw_key = normalized "artist|title|album"
-- for now creates a tracks row per new raw_key with title/artist/album only (enrichment is task 1.6),
-  and a track_aliases row
-- respects rate limits (max 4 requests/second, back off on error 29)
+- reads ME_LISTENBRAINZ_USERNAME (and LISTENBRAINZ_TOKEN if set) from .env
+- first, check the ListenBrainz API docs and one real request to confirm how /1/user/{user}/listens
+  sorts results with min_ts and max_ts, and page correctly; tell me what you found
+- creates my 'listenbrainz' row in connections if missing, uses its sync_cursor with the 6-hour look-back
+- on first run pulls the last 7 days; afterwards only newer listens
+- writes plays with source 'listenbrainz', precision 'exact', raw_key = normalized "artist|title|album";
+  keep duration_ms from additional_info when present
+- for now creates a tracks row per new raw_key with title/artist/album/duration only (enrichment is
+  task 1.6), and a track_aliases row
+- respects the X-RateLimit headers and backs off on HTTP 429
 - is safe to run twice (no duplicate plays)
-Put Last.fm API code in supabase/functions/_shared/lastfm.ts so Phase 2 can reuse it.
+Put ListenBrainz API code in supabase/functions/_shared/listenbrainz.ts so Phase 2 can reuse it.
 Run it, then show me a count of plays per day for the last 7 days. Tick 1.2 and commit.
 ```
+
+Also run it every 10 minutes during the test week (add a `--loop` flag), and have it log the gap between
+each new listen's `listened_at` and the time we first saw it. That's how we measure ListenBrainz's lag.
 
 ## 1.3 Apple developer token
 
@@ -86,8 +92,8 @@ Leave `apple-poll --loop` running on your Mac for the test week (keep the Mac aw
 ```
 Phase 1, task 1.6. Write supabase/functions/_shared/enrich.ts implementing docs/ARCHITECTURE.md
 section 2.3: for tracks missing duration_ms, look up Apple catalog songs by id, or search the catalog
-for Last.fm tracks (match on normalized artist + title), fill duration, artwork, apple_song_id, isrc;
-fall back to Last.fm track.getInfo for duration. If two tracks rows turn out to be the same Apple
+for ListenBrainz tracks (match on normalized artist + title), fill duration, artwork, apple_song_id, isrc;
+keep the ListenBrainz duration_ms when there's no match. If two tracks rows turn out to be the same Apple
 song, merge them (repoint plays and aliases). Add scripts/enrich.ts to run it. Run it and report how
 many tracks matched, fell back, or failed, with 10 examples of failures. Tick 1.6 and commit.
 ```
@@ -97,8 +103,9 @@ many tracks matched, fell back, or failed, with 10 examples of failures. Tick 1.
 ```
 Phase 1, task 1.7. Write scripts/week-report.sql (or a Deno script) that, for a given week
 (Monday to Sunday in my time zone), shows:
-- total minutes and plays per source (lastfm, apple_api, apple_library)
-- my top 10 songs, artists and albums for Spotify (Last.fm) and for Apple Music separately
+- total minutes and plays per source (listenbrainz, apple_api, apple_library)
+- my top 10 songs, artists and albums for Spotify (ListenBrainz) and for Apple Music separately
+- ListenBrainz lag: median and worst delay between listened_at and when we first saw the listen
 - plays with no duration (unmatched songs)
 - Apple: how many plays came from only the API, only library counts, or both
 Run it for last week. I'll compare it with Spotify's weekly stats screen and Apple Music Replay and
@@ -110,6 +117,6 @@ give you the numbers.
 ```
 Phase 1, task 1.8. Here are the numbers from Spotify and Apple for the same week: <paste>.
 Compare them with the report, explain any gaps, and write a "Phase 1 findings" entry in
-docs/DECISIONS.md: accuracy per source, what's missing and why, whether play counts from my Mac
-reach the phone, and a go / change-plan recommendation for Phase 2. Tick 1.7 and 1.8 and commit.
+docs/DECISIONS.md: accuracy per source, ListenBrainz lag, what's missing and why, whether play counts
+from my Mac reach the phone, whether to stay on ListenBrainz or switch to Last.fm Pro, and a go / change-plan recommendation for Phase 2. Tick 1.7 and 1.8 and commit.
 ```

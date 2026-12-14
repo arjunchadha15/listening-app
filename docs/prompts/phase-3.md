@@ -13,27 +13,29 @@ URL scheme listeningapp and Background Modes > Background fetch. Regenerate with
 how to run it. Tick 3.1 and commit.
 ```
 
-## 3.2 Onboarding: Apple Music path
+## 3.2 Onboarding: sign in and Apple Music path
 
 ```
-Phase 3, task 3.2. Build the Apple Music onboarding path from docs/ARCHITECTURE.md section 3.2:
-source picker screen ("What do you listen on?"), Sign in with Apple with a nonce, Supabase
-signInWithIdToken, MusicKit permission, get the music user token (developer token now comes from a
+Phase 3, task 3.2. Build onboarding from docs/ARCHITECTURE.md sections 3.1 and 3.3: Sign in with Apple
+with a nonce and Supabase signInWithIdToken, profile setup (username, display name, photo optional),
+the source picker ("What do you listen on?" Spotify / Apple Music / both), then the Apple Music path:
+MusicKit permission, get the music user token (developer token now comes from a
 small Edge Function, apple-dev-token, for signed-in users), send it to apple-connect, media library
-permission, first library upload, then profile setup (username, display name, photo optional).
+permission, first library upload.
 Handle every "denied" case with a clear screen explaining why we need it. Tick 3.2 and commit.
 ```
 
 ## 3.3 Onboarding: Spotify path
 
 ```
-Phase 3, task 3.3. Build the Spotify onboarding path from docs/ARCHITECTURE.md section 3.1:
-lastfm-start → ASWebAuthenticationSession (not ephemeral, so Safari's Last.fm login is reused) →
-handle listeningapp://auth?token_hash=... → verifyOTP → logged in. Then a "Connect Spotify" screen
-that explains the step in one sentence and opens Last.fm's Spotify connect page in the same kind of
-sheet. Then the check screen: "Play any song on Spotify," polling lastfm-check every 3 seconds for
-up to 2 minutes, green check when it sees a track, a help screen if it times out. Then profile
-setup. Tick 3.3 and commit.
+Phase 3, task 3.3. Build the Spotify onboarding path from docs/ARCHITECTURE.md section 3.2:
+a "Connect Spotify" screen with 3 short numbered steps (make a free ListenBrainz account, connect
+Spotify in its settings, come back) and a button that opens listenbrainz.org in an
+ASWebAuthenticationSession sheet (not ephemeral). Back in the app, a username field that calls
+listenbrainz-connect with clear errors ("We couldn't find that username"). Then the check screen:
+"Play any song on Spotify," polling listenbrainz-check every 10 seconds for up to 3 minutes, a green
+check when a listen arrives, and after 3 minutes a "Continue anyway — it can take a while" button.
+Tick 3.3 and commit.
 ```
 
 ## 3.4 Library sync service
@@ -85,7 +87,7 @@ for now; the app handles it by opening that profile with an "Add" button). Tick 
 
 ```
 Phase 3, task 3.9. Me tab shows my own PersonWeek plus a settings screen: connected sources with
-status and last sync, "Reconnect" when needs_reauth, "Connect Last.fm" or "Connect Apple Music" to
+status and last sync, "Reconnect" when needs_reauth, "Connect Spotify" or "Connect Apple Music" to
 add a second source (connect mode), edit profile, sign out, delete account (removes all my data).
 Tick 3.9 and commit.
 ```

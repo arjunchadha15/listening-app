@@ -19,16 +19,16 @@ flowchart LR
     CRON[pg_cron<br/>every 10 min]
   end
 
-  LFM[Last.fm API]
+  LB[ListenBrainz API]
   AM[Apple Music API]
-  SP[Spotify] -- scrobbles every play --> LFM
+  SP[Spotify] -- ListenBrainz imports plays --> LB
 
   UI -- read stats via RPC --> DB
-  UI -- sign in --> AUTH
+  UI -- Sign in with Apple --> AUTH
   LIB -- upload play-count changes --> EF
   MK -- music user token --> EF
   CRON --> EF
-  EF -- recent tracks --> LFM
+  EF -- listens --> LB
   EF -- recently played + catalog lookup --> AM
   EF --> DB
 ```
@@ -37,30 +37,31 @@ flowchart LR
 
 1. **Store:** Postgres holds users, connections, songs, plays, friendships.
 2. **Serve the app:** the app reads its own data directly (row-level security) and friends' data only through RPC functions that return weekly/monthly aggregates.
-3. **Background work:** Edge Functions, run every 10 minutes by pg_cron, pull new plays from Last.fm and Apple Music, look up song details, and hold the secrets.
+3. **Background work:** Edge Functions, run every 10 minutes by pg_cron, pull new plays from ListenBrainz and Apple Music, look up song details, and hold the secrets.
 
 ## 2. Data sources
 
-### 2.1 Spotify, through Last.fm
+### 2.1 Spotify, through ListenBrainz
 
-- The user links Spotify to Last.fm once, on Last.fm's website. Spotify then scrobbles every play, from any device, whether our app is open or not.
-- We read `user.getRecentTracks` (up to 200 per page, paginated, each play with a Unix timestamp `uts`).
-- A track currently playing comes back with `nowplaying="true"` and no timestamp. Ignore it for stats; use it only for the onboarding "play a song" check.
-- Last.fm scrobbles a track once it has played for half its length or 4 minutes, whichever comes first. Skips don't count.
-- `user.getRecentTracks` can be read with just the API key if the user's listening is public. We still store the user's session key from web auth so it works if they hide their history.
+ListenBrainz is a free, open listening tracker run by the nonprofit MetaBrainz Foundation. We use it the way we'd have used Last.fm, without Last.fm's new paid API requirement.
 
-**Sync algorithm (per Last.fm connection):**
+- The user makes a free ListenBrainz account (it signs in with a MusicBrainz account) and connects Spotify in ListenBrainz settings, once. ListenBrainz then imports their Spotify plays on its own, whether our app is open or not.
+- We read `GET https://api.listenbrainz.org/1/user/{username}/listens` with `min_ts` / `max_ts` (Unix seconds) and `count` (up to 100 per request). Each listen has `listened_at` (Unix seconds) and `track_metadata` (`artist_name`, `track_name`, `release_name`, and often `additional_info` with `duration_ms` and a Spotify ID).
+- Listens are public, so reading them needs no user token. We store only the ListenBrainz username. An optional `LISTENBRAINZ_TOKEN` (our own account's token) can be sent to identify our app for rate limiting.
+- Respect the `X-RateLimit-Remaining` and `X-RateLimit-Reset-In` response headers.
+- **Known issue:** ListenBrainz's Spotify import can fall behind, sometimes by an hour or more, and occasionally stalls. Phase 1 measures how often.
+
+**Sync algorithm (per ListenBrainz connection):**
 
 ```
-cursor = connections.sync_cursor (last saved uts), or (now - 7 days) on first sync
-page = 1
-loop:
-  GET user.getRecentTracks(user, from=cursor+1, limit=200, page)
-  for each track with a timestamp:
-    upsert into plays (user_id, track_id, played_at=uts, precision='exact', source='lastfm')
-    -- unique (user_id, source, played_at, raw_key) makes re-runs safe
-  stop when page >= totalPages
-cursor = max(uts saved)
+cursor = connections.sync_cursor (latest listened_at saved), or (now - 7 days) on first sync
+since = cursor - 6 hours          # look back: late imports can arrive with older timestamps
+fetch every listen with listened_at > since (page with max_ts until none are left;
+  verify the API's sort order in Phase 1 and page accordingly)
+for each listen:
+  upsert into plays (user_id, track_id, played_at=listened_at, precision='exact', source='listenbrainz')
+  -- unique (user_id, source, played_at, raw_key) makes the look-back and re-runs safe
+cursor = max(listened_at saved)
 ```
 
 ### 2.2 Apple Music, two sources
@@ -108,7 +109,7 @@ The most recent of those plays uses `lastPlayedDate` from Source B when present 
 ### 2.3 Song details
 
 - Apple songs arrive with a catalog ID: fetch `GET /v1/catalog/{storefront}/songs/{id}` once for length, artwork, album, artist, ISRC.
-- Last.fm songs arrive as artist + title + album: search the Apple catalog (`/v1/catalog/{storefront}/search?types=songs&term=<artist title>&limit=5`), pick the best match by normalized artist and title. If nothing matches, fall back to Last.fm `track.getInfo` for duration and keep the track without an Apple ID.
+- ListenBrainz songs arrive as artist + title + album, often with `duration_ms`: search the Apple catalog (`/v1/catalog/{storefront}/search?types=songs&term=<artist title>&limit=5`) and pick the best match by normalized artist and title. If nothing matches, keep the ListenBrainz `duration_ms` and the track without an Apple ID.
 - Every lookup is cached: `track_aliases` maps each raw source key to a `tracks` row, so each song is looked up once for everyone.
 - Catalog calls need only the developer token, no user.
 
@@ -118,48 +119,49 @@ The most recent of those plays uses `lastPlayedDate` from Source B when present 
 
 ## 3. Accounts and login
 
-The first screen asks **"What do you listen on?"** Spotify or Apple Music. Each path has one real login. Both create the same `profiles` row.
+**Everyone signs in with Apple** (one tap, Face ID). The first screen then asks **"What do you listen on?"** Spotify or Apple Music, and each answer leads to a different one-time connection step. There is one login for every user, and it satisfies App Store guideline 4.8 because no third-party login is used.
 
-### 3.1 Spotify path: sign in with Last.fm
+### 3.1 Sign in (everyone)
+
+Sign in with Apple through `AuthenticationServices`, then `supabase.auth.signInWithIdToken(provider: .apple, idToken:, nonce:)`. Then profile setup (username, display name, optional photo).
+
+### 3.2 Spotify: connect through ListenBrainz
 
 ```mermaid
 sequenceDiagram
   participant App
-  participant EF as Edge Function
-  participant LFM as Last.fm
-  participant SB as Supabase Auth
+  participant LB as ListenBrainz (in-app browser)
+  participant EF as Edge Functions
+  participant API as ListenBrainz API
 
-  App->>EF: lastfm-start (mode=login)
-  EF->>EF: create oauth_states row (state id, mode, expires in 10 min)
-  EF-->>App: Last.fm auth URL (cb = lastfm-callback?state=...)
-  App->>LFM: open URL in ASWebAuthenticationSession
-  Note over App,LFM: User signs in or signs up on Last.fm, approves app
-  LFM->>EF: redirect to lastfm-callback?state=...&token=...
-  EF->>LFM: auth.getSession(token) signed with shared secret
-  LFM-->>EF: session key + username
-  EF->>SB: find or create user for this Last.fm username (admin API)
-  EF->>SB: generate one-time magic-link token for that user
-  EF-->>App: redirect listeningapp://auth?token_hash=...
-  App->>SB: verifyOtp(token_hash, type: email)
-  SB-->>App: logged-in session
+  App->>LB: open listenbrainz.org in a sheet
+  Note over App,LB: User signs up or signs in (free MusicBrainz account),<br/>then Settings → Music services → Spotify → Connect
+  App->>App: user enters their ListenBrainz username
+  App->>EF: listenbrainz-connect(username)
+  EF->>API: GET /1/user/{username}/listen-count
+  API-->>EF: 200 (user exists)
+  EF-->>App: saved
+  App->>App: "Play any song on Spotify"
+  loop every 10 s, up to 3 min
+    App->>EF: listenbrainz-check(since=start of check)
+    EF->>API: GET /1/user/{username}/listens?min_ts=...
+  end
+  EF-->>App: first listen found (green check), or "still waiting"
 ```
 
-- Supabase has no built-in Last.fm login, so `lastfm-callback` creates the user itself. The account's email is synthetic (for example `lastfm-<username>@users.<our-domain>`) and is never emailed.
-- The redirect to the app carries a one-time, short-lived token, not a session.
-- Verify in Phase 2 that Last.fm keeps our `state` query parameter when it appends `token` to the callback URL. If it doesn't, put the state in the callback path instead.
-- After login: the **Connect Spotify** screen opens Last.fm's Spotify connect page in the same sheet. Then the **check screen** asks the user to play any song on Spotify and polls `user.getRecentTracks` for a `nowplaying` track until it appears.
-- **App Store rule 4.8:** before public App Store submission, the Spotify path must also offer Sign in with Apple (then connect Last.fm as in 3.3).
+- The sheet uses `ASWebAuthenticationSession` (not ephemeral) so a ListenBrainz sign-in in Safari carries over.
+- Because ListenBrainz's Spotify import can lag, the check screen lets the user continue after 3 minutes. Settings then shows "Waiting for your first Spotify play" until the first listen arrives.
+- **Known gap:** anyone could type someone else's username. Fine for a friends test; before a public launch, verify ownership with MusicBrainz OAuth.
 
-### 3.2 Apple Music path: Sign in with Apple
+### 3.3 Apple Music: connect with MusicKit
 
-1. Sign in with Apple through `AuthenticationServices`, then `supabase.auth.signInWithIdToken(provider: .apple, idToken:, nonce:)`.
-2. `MusicAuthorization.request()` (system pop-up).
-3. Get the music user token with `MusicUserTokenProvider` and send it to the `apple-connect` function, which stores it encrypted.
-4. Media Library permission (system pop-up), then the first library-count upload.
+1. `MusicAuthorization.request()` (system pop-up).
+2. Get the music user token with `MusicUserTokenProvider` (the developer token comes from the `apple-dev-token` function) and send it to the `apple-connect` function, which stores it encrypted.
+3. Media Library permission (system pop-up), then the first library-count upload.
 
-### 3.3 Adding a second source later
+### 3.4 Adding a second source later
 
-Settings offers "Connect Last.fm" or "Connect Apple Music." Same flows, but `lastfm-start` is called with `mode=connect` and the user's session, so the callback attaches the connection to the existing user instead of creating one.
+Settings offers "Connect Spotify" or "Connect Apple Music," which run the same steps for an existing user.
 
 ## 4. Database schema (draft)
 
@@ -179,12 +181,12 @@ create table profiles (
 create table connections (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references profiles on delete cascade,
-  source text not null check (source in ('lastfm','apple_music','apple_library')),
-  external_username text,          -- Last.fm username
-  secret_ref text,                 -- id of the encrypted token in Supabase Vault
-  sync_cursor text,                -- Last.fm: last uts saved
+  source text not null check (source in ('listenbrainz','apple_music','apple_library')),
+  external_username text,          -- ListenBrainz username
+  secret_ref text,                 -- Apple: id of the encrypted music user token in Supabase Vault
+  sync_cursor text,                -- ListenBrainz: latest listened_at saved
   last_synced_at timestamptz,
-  status text not null default 'active' check (status in ('active','needs_reauth','error')),
+  status text not null default 'active' check (status in ('active','waiting_first_play','needs_reauth','error')),
   last_error text,
   created_at timestamptz default now(),
   unique (user_id, source)
@@ -203,7 +205,7 @@ create table tracks (
 );
 
 create table track_aliases (
-  source text not null,            -- 'lastfm' | 'apple'
+  source text not null,            -- 'listenbrainz' | 'apple'
   raw_key text not null,           -- normalized "artist|title|album" or Apple catalog id
   track_id uuid not null references tracks,
   primary key (source, raw_key)
@@ -215,7 +217,7 @@ create table plays (
   track_id uuid not null references tracks,
   played_at timestamptz not null,
   precision text not null check (precision in ('exact','approx')),
-  source text not null check (source in ('lastfm','apple_api','apple_library')),
+  source text not null check (source in ('listenbrainz','apple_api','apple_library')),
   raw_key text not null,
   created_at timestamptz default now(),
   unique (user_id, source, played_at, raw_key)
@@ -245,14 +247,6 @@ create table friendships (
   created_at timestamptz default now(),
   primary key (requester, addressee),
   check (requester <> addressee)
-);
-
-create table oauth_states (
-  id uuid primary key default gen_random_uuid(),
-  mode text not null check (mode in ('login','connect')),
-  user_id uuid references profiles,   -- set when mode = 'connect'
-  expires_at timestamptz not null,
-  used_at timestamptz
 );
 ```
 
@@ -294,21 +288,20 @@ Only Edge Functions (service role) write to `plays`, `tracks`, `connections` tok
 
 | Function | Trigger | Does |
 | --- | --- | --- |
-| `lastfm-start` | App | Creates an `oauth_states` row, returns the Last.fm auth URL |
-| `lastfm-callback` | Last.fm redirect | Exchanges the token for a session, creates or attaches the account, redirects to the app |
-| `lastfm-check` | App (onboarding) | Returns the user's now-playing track, if any |
+| `listenbrainz-connect` | App | Checks the ListenBrainz username exists, saves the connection |
+| `listenbrainz-check` | App (onboarding) | Returns whether a listen has arrived since a given time |
 | `apple-dev-token` | App (signed-in users) | Returns a short-lived Apple developer token so the app can request the music user token |
 | `apple-connect` | App | Stores the music user token encrypted |
 | `library-upload` | App | Receives play-count increases, writes plays (dedup rule 2.2) |
-| `sync-lastfm` | pg_cron, every 10 min | Runs 2.1 for every active Last.fm connection |
+| `sync-listenbrainz` | pg_cron, every 10 min | Runs 2.1 for every active ListenBrainz connection |
 | `sync-apple` | pg_cron, every 10 min | Runs the snapshot diff for every active Apple connection |
 | `enrich-tracks` | Called by the sync functions | Resolves raw songs to `tracks` (2.3) |
 
-**Secrets (Supabase secrets, never in git):** `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (contents of the `.p8`), `APP_REDIRECT_SCHEME`.
+**Secrets (Supabase secrets, never in git):** `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (contents of the `.p8`), optional `LISTENBRAINZ_TOKEN`.
 
 **Apple developer token:** an ES256 JWT signed with the `.p8` key (`iss` = team ID, `kid` = key ID, lasts up to 6 months). Generated in `_shared/appleToken.ts` and cached in memory.
 
-**Failure handling:** if a source returns an auth error, set `connections.status = 'needs_reauth'` and stop syncing that connection. The app shows a "Reconnect" banner.
+**Failure handling:** if Apple returns an auth error, set `connections.status = 'needs_reauth'` and stop syncing that connection; the app shows a "Reconnect" banner. If a ListenBrainz username stops existing, same. If a ListenBrainz connection has had no new listens for 48 hours, flag it in the app ("Spotify plays haven't arrived in 2 days — check ListenBrainz").
 
 ## 7. iOS app
 
@@ -320,12 +313,12 @@ ios/
     Config/                   Supabase URL, anon key (from xcconfig, not committed)
     Services/
       SupabaseService.swift
-      LastFMAuthService.swift      ASWebAuthenticationSession flow
+      ListenBrainzService.swift    Guided setup sheet, username connect, first-play check
       AppleMusicService.swift      MusicKit authorization + user token
       LibrarySyncService.swift     Play-count diff + upload, BGAppRefreshTask
       StatsService.swift           RPC calls
     Features/
-      Onboarding/                  Source picker, both login paths, Spotify check screen
+      Onboarding/                  Sign in with Apple, source picker, both connection paths, Spotify check screen
       Feed/                        Weekly cards + leaderboard
       PersonWeek/                  Summary, top 5 tabs, all songs
       Profile/

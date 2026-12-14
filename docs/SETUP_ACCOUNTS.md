@@ -14,20 +14,25 @@ Plus: Xcode (App Store), VS Code with the Claude Code extension (or Cursor).
 
 ## 2. Apple Developer
 
-1. **App ID:** developer.apple.com → Certificates, IDs & Profiles → Identifiers → + → App IDs. Bundle ID like `com.arjunchadha.listeningapp`. Turn on **Sign in with Apple**. Under App Services, turn on **MusicKit**.
-2. **MusicKit key:** Keys → + → name it "MusicKit dev", check **Media Services (MusicKit, ShazamKit, Apple Music Feed)**, configure it with your Media ID if asked. Download the `.p8` file (you can only download it once). Note the **Key ID**.
-3. **Team ID:** top right of the developer site, or Membership details.
-4. **Sign in with Apple for Supabase:** follow Supabase's "Login with Apple" guide for native iOS. For native sign-in you mainly add your bundle ID as an authorized client ID in the Supabase Apple provider settings.
+Done on 2026-12-14:
 
-Save: Team ID, Key ID, `.p8` contents, bundle ID.
+- **App ID:** `com.arjunchadha.listeningapp`, with Sign in with Apple and MusicKit
+- **Media ID:** `media.com.arjunchadha.listeningapp`, with MusicKit
+- **MusicKit key:** "Listening App MusicKit", Key ID `KKK2LLP38M`, file `~/keys/AuthKey_KKK2LLP38M.p8`
+- **Team ID:** `3DZUV94U4D` (REPPLE LLC)
 
-## 3. Last.fm
+Still to do:
+1. **Sign in with Apple for Supabase:** follow Supabase's "Login with Apple" guide for native iOS. For native sign-in you mainly add your bundle ID as an authorized client ID in the Supabase Apple provider settings.
 
-1. Make a personal Last.fm account if you don't have one.
-2. Link Spotify: Last.fm → Settings → Applications → Spotify Scrobbling → Connect.
-3. Play two songs on Spotify, then check your Last.fm profile shows them.
-4. Create an API account at last.fm/api/account/create. Application name: the working name. Callback URL: leave blank for now (set it in Phase 2 to the `lastfm-callback` function URL).
-5. Save the **API key** and **shared secret**.
+Save a backup of the `.p8` in your password manager.
+
+## 3. ListenBrainz (free, no API key needed)
+
+1. Go to listenbrainz.org and click Sign in. Choose **Sign up** to make a free MusicBrainz account (ListenBrainz uses it), then sign in to ListenBrainz with it.
+2. Connect Spotify: ListenBrainz → Settings → Connect services (Music services) → Spotify → choose the option that records listens → approve on Spotify.
+3. Play a few songs on Spotify. They can take a while to show up (sometimes over an hour). Check your ListenBrainz profile page.
+4. Put your ListenBrainz username in `.env` as `ME_LISTENBRAINZ_USERNAME`.
+5. Optional: copy your user token from ListenBrainz Settings into `.env` as `LISTENBRAINZ_TOKEN`. Reading listens works without it; it only identifies our app for rate limits.
 
 ## 4. Supabase
 

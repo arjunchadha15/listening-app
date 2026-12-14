@@ -8,7 +8,7 @@ An iPhone app where a small group of friends see each other's weekly and monthly
 
 | Service | Route | Quality |
 | --- | --- | --- |
-| Spotify | Spotify → Last.fm (user links them once) → our server reads Last.fm | Exact plays with exact times |
+| Spotify | Spotify → ListenBrainz (user links them once) → our server reads ListenBrainz | Exact plays with exact times; import can lag |
 | Apple Music | Apple Music API (server, every 10 min) + play counts read on the iPhone | Estimated times, near-complete plays |
 
 Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -17,7 +17,8 @@ Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - **iOS app:** SwiftUI, project generated with XcodeGen (`ios/project.yml`)
 - **Backend:** Supabase (Postgres database, Auth, Edge Functions in TypeScript, scheduled jobs with pg_cron)
-- **Data sources:** Last.fm API, Apple Music API (MusicKit), iOS MediaPlayer library
+- **Login:** Sign in with Apple for everyone
+- **Data sources:** ListenBrainz API, Apple Music API (MusicKit), iOS MediaPlayer library
 
 ## Repo layout
 
@@ -26,7 +27,7 @@ CLAUDE.md                 Instructions Claude Code reads every session
 docs/
   ARCHITECTURE.md         How the system works (read this first)
   DEVELOPMENT_PLAN.md     Phases, tasks and "done" criteria
-  SETUP_ACCOUNTS.md       Manual steps: Apple Developer, Last.fm, Supabase
+  SETUP_ACCOUNTS.md       Manual steps: Apple Developer, ListenBrainz, Supabase
   DECISIONS.md            Why things are the way they are
   prompts/                Ready-to-paste Claude Code prompts, one file per phase
 ios/                      SwiftUI app (created in Phase 1)

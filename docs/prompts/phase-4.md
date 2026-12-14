@@ -26,8 +26,7 @@ opens, Monday opens, sync errors per day. Tick 4.2 and commit.
 ```
 Phase 4, task 4.3. Walk me through archiving in Xcode, uploading, creating an external TestFlight
 group with a public link, and submitting the first build for beta review. Flag anything in the app
-that beta review might question (the Last.fm login is guideline 4.8; write a note for the reviewer
-explaining that a Sign in with Apple path exists for Apple Music users and that Last.fm is how
+that beta review might question, and write a note for the reviewer explaining that ListenBrainz is how
 Spotify listening data is connected). Tick 4.3.
 ```
 

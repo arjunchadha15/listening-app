@@ -5,7 +5,7 @@ Goal: everything from Phase 1 runs on Supabase by itself, with privacy rules and
 ## 2.1 Move shared code into Edge Functions
 
 ```
-Phase 2, task 2.1. Review supabase/functions/_shared/ (lastfm.ts, appleToken.ts, appleMusic.ts,
+Phase 2, task 2.1. Review supabase/functions/_shared/ (listenbrainz.ts, appleToken.ts, appleMusic.ts,
 appleDiff.ts, enrich.ts) so it runs inside Supabase Edge Functions: secrets from Deno.env
 (set with `supabase secrets set`), no file reads (APPLE_PRIVATE_KEY holds the .p8 contents),
 Supabase client with the service-role key. Keep the Phase 1 scripts working by importing the same
@@ -15,9 +15,10 @@ modules. List the secrets I need to set and the exact commands. Tick 2.1 and com
 ## 2.2 Scheduled sync
 
 ```
-Phase 2, task 2.2. Create Edge Functions sync-lastfm and sync-apple that run the Phase 1 sync logic
+Phase 2, task 2.2. Create Edge Functions sync-listenbrainz and sync-apple that run the Phase 1 sync logic
 for every active connection of that source, then call enrichment for new tracks. One user failing
-must not stop the others; on an auth error set connections.status = 'needs_reauth' and last_error.
+must not stop the others; on an Apple auth error or a missing ListenBrainz user set
+connections.status = 'needs_reauth' and last_error.
 Schedule both every 10 minutes with pg_cron + pg_net in a migration (store the function URL and a
 cron secret in Vault, and have the functions reject calls without that secret). Explain pg_cron in
 two sentences. Deploy, then show me the cron job list and the last 3 runs. Tick 2.2 and commit.
@@ -61,21 +62,22 @@ Explain RLS in two sentences. Run the test and show the results. Tick 2.5 and co
 ## 2.6 Login functions
 
 ```
-Phase 2, task 2.6. Build lastfm-start, lastfm-callback, lastfm-check and apple-connect exactly as in
-docs/ARCHITECTURE.md sections 3 and 6, including the oauth_states table checks (expiry, one-time
-use) and both modes (login, connect). Synthetic email domain comes from a secret. Check first
-whether Last.fm keeps our state query parameter on the callback; if not, use the path. Tell me what
-callback URL to set in my Last.fm API account. Give me a curl-based way to test the login flow
-before the app exists. Tick 2.6 and commit.
+Phase 2, task 2.6. Build listenbrainz-connect, listenbrainz-check, apple-dev-token and apple-connect
+exactly as in docs/ARCHITECTURE.md sections 3 and 6. All require a signed-in user and only act on
+that user's own connections. listenbrainz-connect checks the username exists
+(/1/user/{user}/listen-count), sets status 'waiting_first_play' until a listen arrives, and rejects a
+username another user already connected. apple-dev-token returns a token valid for at most 1 hour.
+Give me curl commands to test each one with my own account. Tick 2.6 and commit.
 ```
 
 ## 2.7 Token storage and reauth
 
 ```
-Phase 2, task 2.7. Store Last.fm session keys and Apple music user tokens in Supabase Vault,
-referenced by connections.secret_ref, never in plain columns. Make sure no RPC or view returns them.
-Add a "needs_reauth" path end to end: what the sync functions set, and what the app will read
-(a small RPC my_connections() returning source, status, last_synced_at). Tick 2.7 and commit.
+Phase 2, task 2.7. Store Apple music user tokens in Supabase Vault, referenced by
+connections.secret_ref, never in plain columns. Make sure no RPC or view returns them. Add the status
+path end to end: what the sync functions set (needs_reauth, waiting_first_play, and a flag when a
+ListenBrainz connection has had no new listens for 48 hours), and what the app will read (a small RPC
+my_connections() returning source, status, last_synced_at, last_listen_at). Tick 2.7 and commit.
 ```
 
 **Phase 2 check:** stop all Mac scripts, wait 48 hours, then ask Claude Code: "Show me my plays per day and per source for the last 3 days, and the cron run history." Plays should keep arriving.
