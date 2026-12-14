@@ -1,0 +1,26 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.p8
+ios/Config/Local.xcconfig
+
+# macOS
+.DS_Store
+
+# Xcode
+ios/*.xcodeproj
+ios/*.xcworkspace
+xcuserdata/
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+
+# Supabase
+supabase/.temp/
+supabase/.branches/
+
+# Deno / Node
+node_modules/
+.deno/
