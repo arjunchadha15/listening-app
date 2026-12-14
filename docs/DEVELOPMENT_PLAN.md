@@ -10,12 +10,12 @@ Prompts for each task are in [`docs/prompts/`](prompts/). Tick boxes here as tas
 
 Mostly manual. Steps are in [SETUP_ACCOUNTS.md](SETUP_ACCOUNTS.md); the prompt file is [prompts/phase-0.md](prompts/phase-0.md).
 
-- [ ] Install tools: Xcode, VS Code + Claude Code extension, Homebrew, Supabase CLI, XcodeGen, Deno
+- [x] Install tools: Xcode, VS Code + Claude Code extension, Homebrew, Supabase CLI, XcodeGen, Deno
 - [x] Apple Developer: app ID `com.arjunchadha.listeningapp` with Sign in with Apple and MusicKit enabled
 - [x] Apple Developer: Media ID and MusicKit key (Key ID `KKK2LLP38M`, Team ID `3DZUV94U4D`); `.p8` stored in `~/keys/`
 - [ ] ListenBrainz: your account created and Spotify connected; a few test plays show up on your profile
-- [ ] Supabase: dev project created; URL, anon key, service-role key saved
-- [ ] Repo cloned locally, `.env` filled in from `.env.example`, `supabase link` done
+- [x] Supabase: dev project created; URL, anon key, service-role key saved
+- [x] Repo cloned locally, `.env` filled in from `.env.example`, `supabase link` done
 
 **Done when:** `supabase projects list` shows the dev project, and your ListenBrainz profile shows songs you played on Spotify.
 

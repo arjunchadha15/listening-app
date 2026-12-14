@@ -2,7 +2,7 @@
 
 An iPhone app where a small group of friends see each other's weekly and monthly listening across Spotify and Apple Music: minutes, top 5 songs, artists and albums, and every song with its play count.
 
-**Status:** Phase 0 (setup). See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+**Status:** Phase 1 (prove the data). See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## How the data gets in
 
