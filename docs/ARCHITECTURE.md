@@ -165,7 +165,7 @@ Settings offers "Connect Spotify" or "Connect Apple Music," which run the same s
 
 ## 4. Database schema (draft)
 
-The Phase 1 migration starts from this. Change it there, then update this section.
+Applied in `supabase/migrations/20261214225552_initial_schema.sql` (Phase 1, task 1.1). Change the schema with a new migration, then update this section. Row-level security is on for every table; policies arrive in Phase 2.
 
 ```sql
 create table profiles (
@@ -208,8 +208,10 @@ create table track_aliases (
   source text not null,            -- 'listenbrainz' | 'apple'
   raw_key text not null,           -- normalized "artist|title|album" or Apple catalog id
   track_id uuid not null references tracks,
+  created_at timestamptz default now(),
   primary key (source, raw_key)
 );
+create index on track_aliases (track_id);
 
 create table plays (
   id bigint generated always as identity primary key,
@@ -223,11 +225,13 @@ create table plays (
   unique (user_id, source, played_at, raw_key)
 );
 create index on plays (user_id, played_at);
+create index on plays (track_id);
 
 create table apple_snapshots (
   user_id uuid not null references profiles on delete cascade,
   taken_at timestamptz not null default now(),
   song_ids text[] not null,
+  created_at timestamptz default now(),
   primary key (user_id, taken_at)
 );
 
@@ -237,6 +241,7 @@ create table library_counts (
   play_count int not null,
   last_played_at timestamptz,
   updated_at timestamptz default now(),
+  created_at timestamptz default now(),
   primary key (user_id, apple_song_id)
 );
 
@@ -248,6 +253,7 @@ create table friendships (
   primary key (requester, addressee),
   check (requester <> addressee)
 );
+create index on friendships (addressee);
 ```
 
 ## 5. Stats layer and privacy

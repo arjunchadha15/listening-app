@@ -2,6 +2,13 @@
 
 Newest first. Each entry: the decision, why, and what would change it.
 
+## 2026-12-14: Phase 1 seed account
+
+| Decision | Why | Revisit when |
+| --- | --- | --- |
+| Phase 1 data hangs off a stand-in auth user (`aschadha@seed.invalid`) created by `scripts/seed-me.ts` | Sign in with Apple only exists once the app does (Phase 3); Phase 1 scripts still need a `profiles` row to attach plays to | Phase 3: after Arjun's first Sign in with Apple, move his `profiles`, `connections` and `plays` rows to the new user id (or delete the seed data and re-sync) |
+| Every table gets `created_at`, including `track_aliases`, `apple_snapshots`, `library_counts` (not in the first draft) | Repo convention | Never |
+
 ## 2026-12-14: Initial decisions
 
 | Decision | Why | Revisit when |

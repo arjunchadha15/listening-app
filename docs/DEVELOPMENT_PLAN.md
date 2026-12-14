@@ -25,7 +25,7 @@ Mostly manual. Steps are in [SETUP_ACCOUNTS.md](SETUP_ACCOUNTS.md); the prompt f
 
 Prompts: [prompts/phase-1.md](prompts/phase-1.md)
 
-- [ ] 1.1 Initial migration: schema from ARCHITECTURE section 4, pushed to the dev project
+- [x] 1.1 Initial migration: schema from ARCHITECTURE section 4, pushed to the dev project
 - [ ] 1.2 `scripts/listenbrainz-pull`: pulls your ListenBrainz plays into `plays` (exact times)
 - [ ] 1.3 `scripts/apple-token`: generates the Apple developer token from the `.p8`
 - [ ] 1.4 Minimal iOS "probe" app: MusicKit permission, gets your music user token, reads library play counts, uploads both
